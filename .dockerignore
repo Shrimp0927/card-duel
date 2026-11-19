@@ -1,0 +1,8 @@
+.git
+.ruff_cache
+
+README.md
+
+.env*
+
+build
