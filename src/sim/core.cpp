@@ -37,5 +37,6 @@ void SimLoop::run(std::stop_token stop_token)
 
 void SimLoop::step()
 {
+	commands.drain([this](const sim::Command& c) { this->state.apply(c); });
 	this->state.update();
 }

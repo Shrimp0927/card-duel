@@ -4,6 +4,7 @@
 #include <stop_token>
 #include <thread>
 #include "sim_state.hpp"
+#include "command_buffer.hpp"
 
 class SimLoop
 {
@@ -16,6 +17,7 @@ private:
 		std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(1.0 / ticks_per_second));
 
 	sim::SimState state = sim::SimState();
+	sim::CommandBuffer commands = sim::CommandBuffer();
 
 	std::jthread thread;
 
