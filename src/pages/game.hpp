@@ -5,14 +5,15 @@
 #include <string>
 // Before raylib: raylib.h is wrapped in a namespace, so std headers pulled in after it break,
 // and its color macros (RED, BLACK) would clobber sim::COLOR.
-#include "../sim/core.hpp"
+#include "../session/game_session.hpp"
 #include "common.hpp"
 #include "../render/card.hpp"
 #include "../render/table.hpp"
 
 namespace Pages
 {
-	// The local player in single player. The sim's timer plays for the other seat.
+	// The seat you play in single player. The sim's timer plays for the other seat. In
+	// multiplayer the server assigns the seat (GameSession::player()).
 	constexpr uint8_t LOCAL_PLAYER = 0;
 
 	struct GameComponents
@@ -50,9 +51,10 @@ namespace Pages
 	};
 
 	void DealGameScreen(GameComponents &components);
-	// The command a click at `mouse` on the hand would send, if any.
-	std::optional<sim::Command> HandClick(const GameComponents &components, const sim::PlayerView &view, raylib::Vector2 mouse, bool left, bool right);
+	// The command a click at `mouse` on the hand would send for `player`, if any.
+	std::optional<sim::Command> HandClick(const GameComponents &components, const sim::PlayerView &view, uint8_t player, raylib::Vector2 mouse, bool left, bool right);
 	// Moves every card to its place for the current window size. Call after a resize.
 	void RelayoutGameScreen(GameComponents &components);
-	void DrawGameScreen(GameComponents &components, SimLoop &sim);
+	// Works the same for single player and multiplayer; only the session differs.
+	void DrawGameScreen(GameComponents &components, GameSession &session);
 };

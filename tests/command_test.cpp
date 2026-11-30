@@ -129,7 +129,7 @@ TEST_CASE("apply dispatches each command type to its action")
 
 TEST_CASE("sim loop applies submitted commands and publishes views")
 {
-	SimLoop loop(std::string(GENESIS_DATA_DIR) + "/cards.json");
+	SimLoop loop;
 	CHECK(loop.view(0).phase == sim::PHASE::CLASS);
 
 	loop.start();
@@ -173,13 +173,14 @@ TEST_CASE("announce a random new card each round for 3 rounds")
 		CHECK(state.get_view(0).announced == before.hand[slot]);
 		CHECK(state.get_view(1).opponent_announced == before.hand[slot]);
 
-		for (uint16_t step = 0; step < sim::STEPS_PER_ROUND; ++step) state.update();
+		// Play out the round and the break after it.
+		for (uint16_t step = 0; step < sim::STEPS_PER_ROUND + sim::BREAK_STEPS; ++step) state.update();
 	}
 }
 
 TEST_CASE("wait_for_step returns only newer steps and skips to the latest")
 {
-	SimLoop loop(std::string(GENESIS_DATA_DIR) + "/cards.json");
+	SimLoop loop;
 	// Not started: nothing new is published, so waiting times out.
 	const std::optional<SimLoop::Published> initial = loop.wait_for_step(0, std::chrono::milliseconds(0));
 	REQUIRE(initial.has_value()); // the constructor published step 1

@@ -37,14 +37,13 @@
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <unistd.h>
+#include "net/address.hpp"
 #include "net/codec.hpp"
 #include "net/socket.hpp"
 #include "sim/core.hpp"
 
 namespace
 {
-	constexpr uint16_t DEFAULT_PORT = 7777;
-	constexpr const char *DEFAULT_CARDS_PATH = "data/cards.json";
 	// A client that stops reading would block its writer forever; fail the send (and end the
 	// match) instead.
 	constexpr int SEND_TIMEOUT_SECONDS = 2;
@@ -281,7 +280,12 @@ namespace
 					std::lock_guard<std::mutex> lock(mutex);
 					started = game_started;
 				}
-				if (!started) continue;
+				if (!started)
+				{
+					// The protocol's rule: Commands before the first Snapshot are ignored.
+					std::println("player {}: ignoring command sent before the match started", player);
+					continue;
+				}
 
 				if (!sim.submit({player, command->type, command->arg}))
 					std::println("player {}: command queue full, dropped", player);
@@ -366,7 +370,8 @@ namespace
 		}
 
 	public:
-		Server(uint16_t port, const std::string &cards_path) : port(port), sim(cards_path) {}
+		// The cards are compiled in (BuiltInCards), the same ones every client has.
+		explicit Server(uint16_t port) : port(port) {}
 
 		void stop(const std::string &reason)
 		{
@@ -418,31 +423,22 @@ namespace
 			return EXIT_SUCCESS;
 		}
 	};
-
-	std::optional<uint16_t> ParsePort(const char *text)
-	{
-		char *end = nullptr;
-		const long value = std::strtol(text, &end, 10);
-		if (end == text || *end != '\0' || value <= 0 || value > UINT16_MAX) return std::nullopt;
-		return static_cast<uint16_t>(value);
-	}
 }
 
 int main(int argc, char **argv)
 {
-	if (argc > 3)
+	if (argc > 2)
 	{
-		std::println(stderr, "usage: {} [port] [cards.json]", argv[0]);
+		std::println(stderr, "usage: {} [port]", argv[0]);
 		return EXIT_FAILURE;
 	}
 
-	const std::optional<uint16_t> port = argc > 1 ? ParsePort(argv[1]) : DEFAULT_PORT;
+	const std::optional<uint16_t> port = argc > 1 ? net::parse_port(argv[1]) : net::DEFAULT_PORT;
 	if (!port)
 	{
 		std::println(stderr, "invalid port: {}", argv[1]);
 		return EXIT_FAILURE;
 	}
-	const std::string cards_path = argc > 2 ? argv[2] : DEFAULT_CARDS_PATH;
 
 	// Handle SIGINT/SIGTERM on a dedicated thread with sigwait(): block them here so every
 	// thread started after this inherits the mask. SIGUSR1 wakes that thread at normal exit.
@@ -456,7 +452,7 @@ int main(int argc, char **argv)
 	std::optional<Server> server;
 	try
 	{
-		server.emplace(*port, cards_path);
+		server.emplace(*port);
 	}
 	catch (const std::exception &error)
 	{

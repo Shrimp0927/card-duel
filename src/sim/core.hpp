@@ -5,12 +5,20 @@
 #include <cstdint>
 #include <stop_token>
 #include <string>
+#include <string_view>
 #include <mutex>
 #include <optional>
 #include <thread>
 #include "command_buffer.hpp"
 #include "sim_state.hpp"
 
+// The cards from data/cards.json as it was at build time; it's compiled into the program, so
+// nothing is read from disk. Parsed once, on first use.
+const sim::CardTable &BuiltInCards();
+// Parse a cards.json document. `source` names it in error messages. Throws std::runtime_error
+// if it isn't exactly 52 well-formed cards with ids 0..51 in order.
+sim::CardTable ParseCards(std::string_view json, const std::string &source);
+// Read and parse a cards.json file (tests, tools). The game itself uses BuiltInCards().
 sim::CardTable LoadCards(const std::string &path);
 
 class SimLoop
@@ -52,7 +60,7 @@ private:
 	void publish_views();
 
 public:
-	explicit SimLoop(const std::string &cards_path = "data/cards.json");
+	explicit SimLoop(const sim::CardTable &cards = BuiltInCards());
 	// Starts a fresh game on the sim thread, dropping any queued commands.
 	void start();
 	void stop();

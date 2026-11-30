@@ -24,6 +24,14 @@ namespace
 		for (uint32_t step = 0; step < steps; ++step) state.update();
 	};
 
+	// Let the clock run out on the current round, then wait out the break, so the next round
+	// (if any) is accepting moves.
+	void PlayOutRound(sim::SimState &state)
+	{
+		Advance(state, sim::STEPS_PER_ROUND);
+		if (state.get_view(0).phase == sim::PHASE::BREAK) Advance(state, sim::BREAK_STEPS);
+	};
+
 	std::vector<uint8_t> Hand(const sim::SimState &state, uint8_t player)
 	{
 		const sim::Player &target = state.get_player(player);
@@ -256,7 +264,7 @@ TEST_CASE("After a refill a player announces 1 of the 2 cards they just drew")
 	{
 		CAPTURE(static_cast<int>(hand_index));
 		sim::SimState state = StartGame(7);
-		Advance(state, sim::STEPS_PER_ROUND);
+		PlayOutRound(state);
 		const std::vector<uint8_t> hand = Hand(state, 0);
 
 		REQUIRE(state.get_view(0).round == 2);
@@ -290,7 +298,7 @@ TEST_CASE("An announced card is a normal card that can be played")
 		REQUIRE(state.announce_card(0, hand_index));
 		CHECK(SelectCard(state, 0, announced));
 		CHECK(SelectCard(state, 0, other));
-		Advance(state, sim::STEPS_PER_ROUND);
+		PlayOutRound(state);
 
 		CHECK(state.get_view(0).last_result.played[0][0] == announced);
 		CHECK(state.get_view(0).last_result.played[0][1] == other);
@@ -308,7 +316,7 @@ TEST_CASE("An announced card doesn't have to be played and stays in the hand")
 		REQUIRE(state.announce_card(0, 6));
 		CHECK(SelectCard(state, 0, hand[0]));
 		CHECK(SelectCard(state, 0, hand[1]));
-		Advance(state, sim::STEPS_PER_ROUND);
+		PlayOutRound(state);
 
 		CHECK(Hand(state, 0)[6] == hand[6]);
 	}
@@ -341,8 +349,9 @@ TEST_CASE("A player who has not announced after 2 seconds announces a random car
 		REQUIRE(state.select_card(0, 0));
 		++setup_counts[IndexOf(hand, state.get_view(0).announced)];
 
-		Advance(state, sim::STEPS_PER_ROUND - sim::ANNOUNCE_STEPS);
+		Advance(state, sim::STEPS_PER_ROUND - sim::ANNOUNCE_STEPS + sim::BREAK_STEPS);
 		REQUIRE(state.get_view(0).round == 2);
+		REQUIRE(state.get_view(0).phase == sim::PHASE::ROUND);
 		hand = Hand(state, 0);
 		Advance(state, sim::ANNOUNCE_STEPS);
 		REQUIRE(IndexOf(hand, state.get_view(0).announced) < sim::PLAY_SIZE);
@@ -364,7 +373,7 @@ TEST_CASE("The opponent is not told when an announced card is later swapped away
 		REQUIRE(state.announce_card(0, 6));
 		REQUIRE(state.select_card(0, 0));
 		REQUIRE(state.select_card(0, 1));
-		Advance(state, sim::STEPS_PER_ROUND);
+		PlayOutRound(state);
 		REQUIRE(Hand(state, 0)[6] == announced);
 
 		const uint8_t next_announced = Hand(state, 0)[0];
@@ -445,7 +454,7 @@ TEST_CASE("A player may swap only once per round")
 			CHECK_FALSE(state.swap_card(0, hand_index));
 		}
 
-		Advance(state, sim::STEPS_PER_ROUND);
+		PlayOutRound(state);
 		if (state.get_view(0).phase != sim::PHASE::ROUND) break;
 		CHECK_FALSE(state.get_view(0).swapped);
 	}
@@ -534,7 +543,7 @@ TEST_CASE("The swapped card is shuffled back into the deck and can be drawn agai
 		REQUIRE(state.announce_card(0, 0));
 		REQUIRE(state.swap_card(0, 6));
 		REQUIRE(Contains(Deck(state, 0), swapped));
-		Advance(state, sim::STEPS_PER_ROUND);
+		PlayOutRound(state);
 
 		if (Contains(Hand(state, 0), swapped)) ++redrawn;
 	}
@@ -566,7 +575,7 @@ TEST_CASE("A player plays exactly the 2 cards they pick")
 				CHECK_FALSE(state.select_card(1, hand_index));
 			}
 
-			Advance(state, sim::STEPS_PER_ROUND);
+			PlayOutRound(state);
 			CHECK(state.get_view(1).last_result.played[1][0] == hand[first]);
 			CHECK(state.get_view(1).last_result.played[1][1] == hand[second]);
 		}
@@ -605,7 +614,7 @@ TEST_CASE("Picks can be cleared and made again before the round ends")
 
 	CHECK(SelectCard(state, 0, hand[1]));
 	CHECK(SelectCard(state, 0, hand[2]));
-	Advance(state, sim::STEPS_PER_ROUND);
+	PlayOutRound(state);
 	CHECK(state.get_view(0).last_result.played[0][0] == hand[1]);
 	CHECK(state.get_view(0).last_result.played[0][1] == hand[2]);
 };
@@ -660,14 +669,69 @@ TEST_CASE("Each player has 8 seconds to pick")
 
 		for (uint16_t step = 0; step < sim::STEPS_PER_ROUND; ++step)
 		{
+			REQUIRE(state.get_view(0).phase == sim::PHASE::ROUND);
 			REQUIRE(state.get_view(0).round == round);
 			REQUIRE(state.get_view(0).steps_left == sim::STEPS_PER_ROUND - step);
 			state.update();
-			if (state.get_view(0).phase != sim::PHASE::ROUND) return;
+		}
+		if (state.get_view(0).phase == sim::PHASE::OVER) return;
+
+		// The 2 s break: already numbered as the next round, counting down to its start.
+		for (uint16_t step = 0; step < sim::BREAK_STEPS; ++step)
+		{
+			REQUIRE(state.get_view(0).phase == sim::PHASE::BREAK);
+			REQUIRE(state.get_view(0).round == round + 1);
+			REQUIRE(state.get_view(0).steps_left == sim::BREAK_STEPS - step);
+			state.update();
 		}
 
+		CHECK(state.get_view(0).phase == sim::PHASE::ROUND);
 		CHECK(state.get_view(0).round == round + 1);
 		CHECK(state.get_view(0).steps_left == sim::STEPS_PER_ROUND);
+	}
+};
+
+TEST_CASE("There is a 2 second break between rounds where no moves are accepted")
+{
+	CHECK(sim::BREAK_STEPS == 2 * 30);
+
+	for (uint32_t seed = 0; seed < 50; ++seed)
+	{
+		CAPTURE(seed);
+		sim::SimState state = StartGame(seed);
+		REQUIRE(state.announce_card(0, 0));
+		Advance(state, sim::STEPS_PER_ROUND);
+		if (state.get_view(0).phase == sim::PHASE::OVER) continue;
+
+		const sim::PlayerView resolved = state.get_view(0);
+		REQUIRE(resolved.phase == sim::PHASE::BREAK);
+		REQUIRE(resolved.last_result.played[0][0] != sim::NO_CARD); // the result is already out
+		REQUIRE(resolved.drawn == sim::PLAY_SIZE);                  // and the next hand dealt
+
+		const std::vector<uint8_t> hand = Hand(state, 0);
+		for (uint8_t player : PLAYERS)
+		{
+			CHECK_FALSE(state.announce_card(player, 0));
+			CHECK_FALSE(state.swap_card(player, 3));
+			CHECK_FALSE(state.select_card(player, 3));
+			CHECK_FALSE(state.clear_selection(player));
+		}
+
+		// Nobody is auto-announced during the break, however long it has run.
+		Advance(state, sim::BREAK_STEPS - 1);
+		CHECK(state.get_view(0).phase == sim::PHASE::BREAK);
+		CHECK(state.get_view(0).announced == sim::NO_CARD);
+		CHECK(state.get_view(1).announced == sim::NO_CARD);
+		CHECK(Hand(state, 0) == hand);
+
+		// Then the round starts with its full clock and full announce window.
+		Advance(state, 1);
+		CHECK(state.get_view(0).phase == sim::PHASE::ROUND);
+		CHECK(state.get_view(0).steps_left == sim::STEPS_PER_ROUND);
+		Advance(state, sim::ANNOUNCE_STEPS - 1);
+		CHECK(state.get_view(0).announced == sim::NO_CARD);
+		CHECK(state.announce_card(0, 1));
+		CHECK(state.get_view(0).announced == hand[1]);
 	}
 };
 
@@ -684,7 +748,7 @@ TEST_CASE("If time runs out, selected cards are played and the rest are chosen f
 			REQUIRE(state.announce_card(0, 0));
 			if (selected >= 1) REQUIRE(SelectCard(state, 0, hand[5]));
 			if (selected >= 2) REQUIRE(SelectCard(state, 0, hand[3]));
-			Advance(state, sim::STEPS_PER_ROUND);
+			PlayOutRound(state);
 
 			const std::array<uint8_t, sim::PLAY_SIZE> played = state.get_view(0).last_result.played[0];
 			CHECK(Contains(hand, played[0]));
@@ -706,7 +770,7 @@ TEST_CASE("Cards chosen for a player who ran out of time are random")
 		sim::SimState state = StartGame(seed);
 		const std::vector<uint8_t> hand = Hand(state, 1);
 
-		Advance(state, sim::STEPS_PER_ROUND);
+		PlayOutRound(state);
 
 		for (uint8_t card : state.get_view(1).last_result.played[1])
 		{
@@ -736,7 +800,7 @@ TEST_CASE("After a round the 2 played cards return to the deck and the hand is r
 		const std::array<std::vector<uint8_t>, 2> hands = {Hand(state, 0), Hand(state, 1)};
 		const std::array<std::vector<uint8_t>, 2> decks = {Deck(state, 0), Deck(state, 1)};
 
-		Advance(state, sim::STEPS_PER_ROUND);
+		PlayOutRound(state);
 		if (state.get_view(0).phase != sim::PHASE::ROUND) continue;
 
 		for (uint8_t player : PLAYERS)
@@ -786,7 +850,7 @@ TEST_CASE("Refill cards are drawn at random from the deck with the played cards 
 		std::vector<uint8_t> pool = Deck(state, 0);
 		const std::vector<uint8_t> hand = Hand(state, 0);
 		state.update();
-		if (state.get_view(0).phase != sim::PHASE::ROUND) continue;
+		if (state.get_view(0).phase == sim::PHASE::OVER) continue;
 
 		const std::array<uint8_t, sim::PLAY_SIZE> played = state.get_view(0).last_result.played[0];
 		pool.insert(pool.begin(), played.begin(), played.end());
@@ -827,7 +891,7 @@ TEST_CASE("Every round of a full game follows the resolve and winning rules")
 			}
 
 			const sim::PlayerView before = state.get_view(0);
-			Advance(state, sim::STEPS_PER_ROUND);
+			PlayOutRound(state);
 			const sim::PlayerView after = state.get_view(0);
 			const sim::PlayerView opponent_after = state.get_view(1);
 
@@ -897,7 +961,7 @@ TEST_CASE("Nothing changes once the game is over")
 		for (uint16_t rounds = 0; state.get_view(0).phase == sim::PHASE::ROUND; ++rounds)
 		{
 			REQUIRE(rounds < 1000);
-			Advance(state, sim::STEPS_PER_ROUND);
+			PlayOutRound(state);
 		}
 
 		const sim::PlayerView before = state.get_view(0);

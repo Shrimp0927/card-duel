@@ -13,7 +13,10 @@ WORKDIR /app
 FROM base AS server-build
 
 COPY CMakeLists.txt /app
+COPY cmake /app/cmake
 COPY src /app/src
+# Compiled into the binary (see CMakeLists.txt), so only the build stage needs it.
+COPY data /app/data
 
 RUN cmake -B build -DCMAKE_BUILD_TYPE=Release -DGENESIS_BUILD_CLIENT=OFF -DGENESIS_BUILD_TESTS=OFF
 RUN cmake --build build --target genesis_server
@@ -24,7 +27,6 @@ FROM ubuntu:26.04 AS server
 WORKDIR /app
 
 COPY --from=server-build /app/build/genesis_server /usr/local/bin/genesis_server
-COPY data /app/data
 
 CMD ["genesis_server"]
 

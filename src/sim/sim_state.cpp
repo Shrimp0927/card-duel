@@ -132,6 +132,7 @@ void sim::SimState::end_round()
 
 	for (Player &player : this->players) this->refill(player);
 	++this->round;
+	this->phase = PHASE::BREAK;
 };
 
 bool sim::SimState::pick_class(uint8_t player, COLOR color)
@@ -225,7 +226,7 @@ sim::PlayerView sim::SimState::get_view(uint8_t player) const
 
 	view.phase = this->phase;
 	view.round = this->round;
-	view.steps_left = STEPS_PER_ROUND - this->step;
+	view.steps_left = (this->phase == PHASE::BREAK ? BREAK_STEPS : STEPS_PER_ROUND) - this->step;
 	view.winner = this->winner;
 	std::copy_n(self.cards.begin(), HAND_SIZE, view.hand.begin());
 	view.selected = self.selected;
@@ -251,6 +252,16 @@ const sim::Player &sim::SimState::get_player(uint8_t player) const
 
 void sim::SimState::update()
 {
+	if (this->phase == PHASE::BREAK)
+	{
+		if (++this->step >= BREAK_STEPS)
+		{
+			this->step = 0;
+			this->phase = PHASE::ROUND;
+		}
+		return;
+	}
+
 	if (this->phase != PHASE::ROUND) return;
 
 	this->tick();

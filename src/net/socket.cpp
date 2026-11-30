@@ -1,12 +1,15 @@
 #include "socket.hpp"
 
+#include <algorithm>
 #include <cerrno>
 #include <string>
 #include <vector>
 
+#include <fcntl.h>
 #include <netdb.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
+#include <poll.h>
 #include <sys/types.h>
 #include <unistd.h>
 
@@ -55,6 +58,30 @@ namespace net
 				n -= static_cast<std::size_t>(w);
 			}
 			return true;
+		}
+
+		bool connect_with_timeout(int fd, const sockaddr *address, socklen_t length,
+		                          std::chrono::milliseconds timeout, const std::stop_token &stop)
+		{
+			if (::connect(fd, address, length) == 0) return true;
+			if (errno != EINPROGRESS) return false;
+
+			const auto deadline = std::chrono::steady_clock::now() + timeout;
+			while (!stop.stop_requested())
+			{
+				const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
+				if (left.count() <= 0) return false;
+				pollfd waiting{fd, POLLOUT, 0};
+				const int ready = ::poll(&waiting, 1, static_cast<int>(std::min<long long>(left.count(), 100)));
+				if (ready < 0 && errno != EINTR) return false;
+				if (ready <= 0) continue;
+
+				int error = 0;
+				socklen_t size = sizeof(error);
+				::getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &size);
+				return error == 0;
+			}
+			return false;
 		}
 
 		bool is_known_type(uint8_t type)
@@ -127,7 +154,7 @@ namespace net
 		}
 	}
 
-	int connect_to(const char *host, uint16_t port)
+	int connect_to(const char *host, uint16_t port, std::chrono::milliseconds timeout, std::stop_token stop)
 	{
 		addrinfo hints{};
 		hints.ai_family = AF_UNSPEC; // IPv4 or IPv6, whatever `host` resolves to
@@ -139,11 +166,17 @@ namespace net
 
 		// A host can resolve to several addresses; use the first one that accepts a connection.
 		int fd = -1;
-		for (addrinfo *ai = results; ai != nullptr; ai = ai->ai_next)
+		for (addrinfo *ai = results; ai != nullptr && !stop.stop_requested(); ai = ai->ai_next)
 		{
-			fd = ::socket(ai->ai_family, ai->ai_socktype | SOCK_CLOEXEC, ai->ai_protocol);
+			// Non-blocking so a host that never answers can time out (a blocking connect waits
+			// about 2 minutes) and so `stop` can cut the wait short.
+			fd = ::socket(ai->ai_family, ai->ai_socktype | SOCK_CLOEXEC | SOCK_NONBLOCK, ai->ai_protocol);
 			if (fd < 0) continue;
-			if (::connect(fd, ai->ai_addr, ai->ai_addrlen) == 0) break;
+			if (connect_with_timeout(fd, ai->ai_addr, ai->ai_addrlen, timeout, stop))
+			{
+				::fcntl(fd, F_SETFL, ::fcntl(fd, F_GETFL) & ~O_NONBLOCK); // the rest is blocking I/O
+				break;
+			}
 			::close(fd);
 			fd = -1;
 		}

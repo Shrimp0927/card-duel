@@ -1,4 +1,5 @@
 #include "core.hpp"
+#include "cards_json.hpp" // generated from data/cards.json, see CMakeLists.txt
 #include <charconv>
 #include <fstream>
 #include <iterator>
@@ -64,38 +65,52 @@ namespace
 	};
 };
 
-sim::CardTable LoadCards(const std::string &path)
+sim::CardTable ParseCards(std::string_view json, const std::string &source)
 {
-	std::ifstream file(path);
-	if (!file) throw std::runtime_error("cards: cannot open " + path);
-
-	const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+	const std::string text(json);
 	sim::CardTable cards = {};
 	size_t count = 0;
 	size_t cursor = text.find('[');
 
-	if (cursor == std::string::npos) throw std::runtime_error("cards: no card list in " + path);
+	if (cursor == std::string::npos) throw std::runtime_error("cards: no card list in " + source);
 
 	while ((cursor = text.find('{', cursor)) != std::string::npos)
 	{
 		const size_t end = text.find('}', cursor);
-		if (end == std::string::npos) throw std::runtime_error("cards: unterminated card in " + path);
-		if (count >= sim::MAX_CARDS) throw std::runtime_error("cards: more than 52 cards in " + path);
+		if (end == std::string::npos) throw std::runtime_error("cards: unterminated card in " + source);
+		if (count >= sim::MAX_CARDS) throw std::runtime_error("cards: more than 52 cards in " + source);
 
 		const std::string object = text.substr(cursor, end - cursor);
-		if (ReadNumber(object, "id") != count) throw std::runtime_error("cards: card ids must run from 0 in order in " + path);
+		if (ReadNumber(object, "id") != count) throw std::runtime_error("cards: card ids must run from 0 in order in " + source);
 
 		cards[count] = {ReadColor(object), ReadEffect(object), ReadNumber(object, "value")};
 		++count;
 		cursor = end;
 	}
 
-	if (count != sim::MAX_CARDS) throw std::runtime_error("cards: expected 52 cards in " + path);
+	if (count != sim::MAX_CARDS) throw std::runtime_error("cards: expected 52 cards in " + source);
 
 	return cards;
 }
 
-SimLoop::SimLoop(const std::string &cards_path) : card_table(LoadCards(cards_path)), state(card_table)
+sim::CardTable LoadCards(const std::string &path)
+{
+	std::ifstream file(path);
+	if (!file) throw std::runtime_error("cards: cannot open " + path);
+
+	const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+	return ParseCards(text, path);
+}
+
+const sim::CardTable &BuiltInCards()
+{
+	// Parsed on first use. The tests parse the same bytes, so a bad cards.json fails the build's
+	// tests rather than a player's game.
+	static const sim::CardTable cards = ParseCards(embedded::CARDS_JSON, "the built-in cards.json");
+	return cards;
+}
+
+SimLoop::SimLoop(const sim::CardTable &cards) : card_table(cards), state(card_table)
 {
 	this->publish_views();
 }

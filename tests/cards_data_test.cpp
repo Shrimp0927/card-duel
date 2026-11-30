@@ -46,6 +46,21 @@ TEST_CASE("cards.json describes the same 52 cards as the rules")
 	}
 };
 
+TEST_CASE("The built-in cards are data/cards.json as it is now")
+{
+	// If this fails, the build didn't regenerate the embedded copy after cards.json changed.
+	const sim::CardTable from_file = LoadCards(CARDS_PATH);
+	const sim::CardTable &built_in = BuiltInCards();
+
+	for (uint8_t id = 0; id < sim::MAX_CARDS; ++id)
+	{
+		CAPTURE(static_cast<int>(id));
+		CHECK(built_in[id].color == from_file[id].color);
+		CHECK(built_in[id].effect == from_file[id].effect);
+		CHECK(built_in[id].value == from_file[id].value);
+	}
+};
+
 TEST_CASE("Loading cards fails loudly when the file is missing or wrong")
 {
 	const std::string text = ReadFile(CARDS_PATH);

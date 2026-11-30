@@ -17,6 +17,8 @@ namespace sim
 	constexpr uint8_t LATE_BONUS = 2;
 	constexpr uint8_t STEPS_PER_ROUND = 240;
 	constexpr uint8_t ANNOUNCE_STEPS = 60;
+	// The pause after each round resolves (2 s) before the next round's clock starts.
+	constexpr uint8_t BREAK_STEPS = 60;
 
 	enum class COLOR : uint8_t
 	{

@@ -12,6 +12,9 @@ namespace sim
 		CLASS = 0,
 		ROUND = 1,
 		OVER = 2,
+		// Between rounds, for BREAK_STEPS: the last round's result is in, the next round is dealt
+		// and numbered, but its clock hasn't started and no moves are accepted.
+		BREAK = 3,
 	};
 
 	struct Player
@@ -30,7 +33,7 @@ namespace sim
 	{
 		PHASE phase;
 		uint16_t round;
-		uint8_t steps_left;
+		uint8_t steps_left; // ROUND: until the round resolves. BREAK: until the round starts.
 		uint8_t winner;
 		std::array<uint8_t, HAND_SIZE> hand;
 		uint8_t selected;

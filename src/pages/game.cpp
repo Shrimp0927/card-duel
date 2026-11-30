@@ -137,9 +137,8 @@ namespace
 
 	// Runs before SyncHand, while the hand visuals still hold last round's cards, so your played
 	// cards (including any the timer picked) can slide from where they were into the play row.
-	void SyncReveal(Pages::GameComponents &components, const sim::PlayerView &view, const sim::CardTable &cards)
+	void SyncReveal(Pages::GameComponents &components, const sim::PlayerView &view, const sim::CardTable &cards, uint8_t self)
 	{
-		const uint8_t self = Pages::LOCAL_PLAYER;
 		const uint8_t opponent = sim::MAX_PLAYERS - 1 - self;
 		const auto &mine = view.last_result.played[self];
 		const auto &theirs = view.last_result.played[opponent];
@@ -255,7 +254,7 @@ namespace
 			tag_color);
 	};
 
-	void DrawClassPicker(const sim::PlayerView &view, SimLoop &sim)
+	void DrawClassPicker(const sim::PlayerView &view, GameSession &session)
 	{
 		if (view.has_class)
 		{
@@ -272,12 +271,12 @@ namespace
 		const raylib::Rectangle black_button = {center_x + 15.0f, 180.0f, button_width, button_height};
 
 		if (Pages::DrawButton("Red", red_button))
-			sim.submit({Pages::LOCAL_PLAYER, sim::CommandType::PickClass, static_cast<uint8_t>(sim::COLOR::RED)});
+			session.submit(sim::CommandType::PickClass, static_cast<uint8_t>(sim::COLOR::RED));
 		if (Pages::DrawButton("Black", black_button))
-			sim.submit({Pages::LOCAL_PLAYER, sim::CommandType::PickClass, static_cast<uint8_t>(sim::COLOR::BLACK)});
+			session.submit(sim::CommandType::PickClass, static_cast<uint8_t>(sim::COLOR::BLACK));
 	};
 
-	void HandleHandInput(Pages::GameComponents &components, const sim::PlayerView &view, SimLoop &sim)
+	void HandleHandInput(Pages::GameComponents &components, const sim::PlayerView &view, GameSession &session)
 	{
 		const raylib::Vector2 mouse = raylib::GetMousePosition();
 		const bool left = raylib::IsMouseButtonPressed(raylib::MOUSE_BUTTON_LEFT);
@@ -286,27 +285,26 @@ namespace
 		for (uint8_t slot = 0; slot < sim::HAND_SIZE; ++slot)
 		{
 			Render::Card &card = components.hand[slot];
-			const bool clickable = Pages::HandClick(components, view, card.get_position(), true, true).has_value();
+			const bool clickable = Pages::HandClick(components, view, session.player(), card.get_position(), true, true).has_value();
 			card.lift_to(clickable && card.contains(mouse));
 		}
 
-		if (const std::optional<sim::Command> command = Pages::HandClick(components, view, mouse, left, right))
+		if (const std::optional<sim::Command> command = Pages::HandClick(components, view, session.player(), mouse, left, right))
 		{
 			if (command->type == sim::CommandType::AnnounceCard) components.announce_clicked = true;
-			sim.submit(*command);
+			session.submit(command->type, command->arg);
 		}
 
 		if (view.selected > 0)
 		{
 			const raylib::Rectangle clear_button = {raylib::GetScreenWidth() - 140.0f, PlayRowY() - 20.0f, 110.0f, 40.0f};
 			if (Pages::DrawButton("Clear", clear_button))
-				sim.submit({Pages::LOCAL_PLAYER, sim::CommandType::ClearSelection, 0});
+				session.submit(sim::CommandType::ClearSelection, 0);
 		}
 	};
 
-	void DrawStatus(const sim::PlayerView &view)
+	void DrawStatus(const sim::PlayerView &view, uint8_t self)
 	{
-		const uint8_t self = Pages::LOCAL_PLAYER;
 		const uint8_t opponent = sim::MAX_PLAYERS - 1 - self;
 		const sim::RoundResult &result = view.last_result;
 
@@ -327,7 +325,7 @@ namespace
 		}
 	};
 
-	void DrawRound(Pages::GameComponents &components, const sim::PlayerView &view, SimLoop &sim)
+	void DrawRound(Pages::GameComponents &components, const sim::PlayerView &view, GameSession &session)
 	{
 		const int seconds_left = (view.steps_left + TICKS_PER_SECOND - 1) / TICKS_PER_SECOND;
 		const int announce_steps_left = static_cast<int>(view.steps_left) - (sim::STEPS_PER_ROUND - sim::ANNOUNCE_STEPS);
@@ -349,14 +347,54 @@ namespace
 			hint = "Locked in. Cards are revealed when the timer runs out";
 		}
 
-		HandleHandInput(components, view, sim);
+		HandleHandInput(components, view, session);
 		raylib::DrawText(hint, 24, raylib::GetScreenHeight() - 32, 10, hint_color);
 	};
+
+	// Between rounds: the sim shows the last result and holds the next round for a moment.
+	void DrawBreak(const sim::PlayerView &view)
+	{
+		const int seconds_left = (view.steps_left + TICKS_PER_SECOND - 1) / TICKS_PER_SECOND;
+		DrawCentered(raylib::TextFormat("Round %d starts in %ds", view.round, seconds_left), 125.0f, 16, tag_color);
+		raylib::DrawText("Next round coming up", 24, raylib::GetScreenHeight() - 32, 10, hint_color);
+	};
+
+	// Multiplayer, before the first view: connecting, waiting for the other player, or refused.
+	void DrawWaitingScreen(GameSession::Status status, const std::string &message)
+	{
+		Pages::DrawBackground();
+		switch (status)
+		{
+		case GameSession::Status::CONNECTING:
+			DrawCentered("Connecting to the server...", 170.0f, 20, text_color);
+			break;
+		case GameSession::Status::WAITING:
+		case GameSession::Status::PLAYING:
+			DrawCentered("Waiting for another player to join...", 170.0f, 20, text_color);
+			break;
+		case GameSession::Status::ENDED:
+			DrawCentered("Couldn't join the game", 150.0f, 20, tag_color);
+			DrawCentered(message.c_str(), 185.0f, 10, text_color);
+			break;
+		}
+		raylib::DrawText("Esc: menu", 24, raylib::GetScreenHeight() - 32, 10, hint_color);
+	};
+
+	// Multiplayer, mid-game: the server or the other player went away. (At game over the
+	// server closes the connection on purpose; the win/lose text already says it all.)
+	void DrawConnectionLost(GameSession::Status status, const sim::PlayerView &view, const std::string &message)
+	{
+		if (status != GameSession::Status::ENDED || view.phase == sim::PHASE::OVER) return;
+		DrawCentered("Game ended", 120.0f, 30, tag_color);
+		DrawCentered(message.c_str(), 160.0f, 10, text_color);
+		raylib::DrawText("Esc: menu", 24, raylib::GetScreenHeight() - 32, 10, hint_color);
+	};
+
 };
 
 // Turns a click on the hand into a command. Only the sim decides whether it is legal; this
 // just avoids sending ones that obviously aren't.
-std::optional<sim::Command> Pages::HandClick(const GameComponents &components, const sim::PlayerView &view, raylib::Vector2 mouse, bool left, bool right)
+std::optional<sim::Command> Pages::HandClick(const GameComponents &components, const sim::PlayerView &view, uint8_t player, raylib::Vector2 mouse, bool left, bool right)
 {
 	const bool announcing = view.announced == sim::NO_CARD;
 
@@ -369,9 +407,9 @@ std::optional<sim::Command> Pages::HandClick(const GameComponents &components, c
 		const bool can_select = !announcing && in_hand && view.selected < sim::PLAY_SIZE;
 		const bool can_swap = !announcing && in_hand && !view.swapped && view.hand[slot] != view.announced;
 
-		if (left && can_announce) return sim::Command{LOCAL_PLAYER, sim::CommandType::AnnounceCard, slot};
-		if (left && can_select) return sim::Command{LOCAL_PLAYER, sim::CommandType::SelectCard, slot};
-		if (right && can_swap) return sim::Command{LOCAL_PLAYER, sim::CommandType::SwapCard, slot};
+		if (left && can_announce) return sim::Command{player, sim::CommandType::AnnounceCard, slot};
+		if (left && can_select) return sim::Command{player, sim::CommandType::SelectCard, slot};
+		if (right && can_swap) return sim::Command{player, sim::CommandType::SwapCard, slot};
 	}
 
 	return std::nullopt;
@@ -433,13 +471,22 @@ void Pages::RelayoutGameScreen(GameComponents &components)
 	}
 };
 
-void Pages::DrawGameScreen(GameComponents &components, SimLoop &sim)
+void Pages::DrawGameScreen(GameComponents &components, GameSession &session)
 {
-	const sim::PlayerView view = sim.view(LOCAL_PLAYER);
-	const sim::CardTable &cards = sim.cards();
+	const GameSession::Status status = session.status();
+	const std::optional<sim::PlayerView> latest = session.view();
+	if (!latest)
+	{
+		DrawWaitingScreen(status, session.message());
+		return;
+	}
+
+	const sim::PlayerView &view = *latest;
+	const uint8_t self = session.player();
+	const sim::CardTable &cards = session.cards();
 	const float delta_time = raylib::GetFrameTime();
 
-	SyncReveal(components, view, cards);
+	SyncReveal(components, view, cards, self);
 	SyncHand(components, view, cards);
 	UpdateReveal(components, view, delta_time);
 
@@ -461,16 +508,19 @@ void Pages::DrawGameScreen(GameComponents &components, SimLoop &sim)
 
 	if (view.phase == sim::PHASE::CLASS)
 	{
-		DrawClassPicker(view, sim);
+		DrawClassPicker(view, session);
 		raylib::DrawText("Esc: menu", 24, raylib::GetScreenHeight() - 32, 10, hint_color);
+		DrawConnectionLost(status, view, session.message());
 		return;
 	}
 
 	for (const Render::Card &card : components.opponent_cards) card.draw();
 	if (components.opponent_announced_id != sim::NO_CARD) components.opponent_announced.draw();
-	DrawStatus(view);
+	DrawStatus(view, self);
 
-	if (view.phase == sim::PHASE::ROUND) DrawRound(components, view, sim);
+	// Once the connection is gone, clicks can't do anything, so don't offer them.
+	if (view.phase == sim::PHASE::ROUND && status != GameSession::Status::ENDED) DrawRound(components, view, session);
+	if (view.phase == sim::PHASE::BREAK) DrawBreak(view);
 
 	if (components.announce_pulse > 0.0f)
 	{
@@ -495,7 +545,9 @@ void Pages::DrawGameScreen(GameComponents &components, SimLoop &sim)
 
 	if (view.phase == sim::PHASE::OVER)
 	{
-		DrawCentered(view.winner == LOCAL_PLAYER ? "You win!" : "You lose", 120.0f, 30, tag_color);
+		DrawCentered(view.winner == self ? "You win!" : "You lose", 120.0f, 30, tag_color);
 		raylib::DrawText("Esc: menu", 24, raylib::GetScreenHeight() - 32, 10, hint_color);
 	}
+
+	DrawConnectionLost(status, view, session.message());
 }

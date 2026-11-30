@@ -25,7 +25,7 @@ ServerProcess::~ServerProcess()
 	stop();
 }
 
-bool ServerProcess::start(uint16_t port, const std::string &cards_path)
+bool ServerProcess::start(uint16_t port)
 {
 	if (poll() == Status::RUNNING) return true;
 
@@ -44,7 +44,6 @@ bool ServerProcess::start(uint16_t port, const std::string &cards_path)
 	char *const argv[] = {
 		const_cast<char *>(executable_arg.c_str()),
 		const_cast<char *>(port_arg.c_str()),
-		const_cast<char *>(cards_path.c_str()),
 		nullptr,
 	};
 	const pid_t parent = ::getpid();

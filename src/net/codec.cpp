@@ -197,7 +197,7 @@ namespace net
 
 		Reader reader(message.payload);
 		sim::PlayerView view = {};
-		view.phase = static_cast<sim::PHASE>(reader.bounded(static_cast<uint8_t>(sim::PHASE::OVER)));
+		view.phase = static_cast<sim::PHASE>(reader.bounded(static_cast<uint8_t>(sim::PHASE::BREAK)));
 		view.round = reader.u16();
 		view.steps_left = reader.u8();
 		view.winner = reader.u8();

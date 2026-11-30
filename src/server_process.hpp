@@ -30,7 +30,7 @@ public:
 
 	// Start genesis_server (found next to this executable) on `port`. False with error() set if
 	// it couldn't be started; a server already running is left alone and counts as success.
-	bool start(uint16_t port, const std::string &cards_path = "data/cards.json");
+	bool start(uint16_t port);
 
 	// Ask the server to shut down (SIGTERM) and wait for it; kill it if it hasn't exited after
 	// `grace`. Does nothing if it isn't running.

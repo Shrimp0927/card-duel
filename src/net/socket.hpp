@@ -1,6 +1,8 @@
 #pragma once
+#include <chrono>
 #include <cstdint>
 #include <optional>
+#include <stop_token>
 #include <sys/socket.h>
 
 #include "protocol.hpp"
@@ -13,8 +15,11 @@ namespace net
 	// Server: block until a client connects. Returns the new connection's fd, or -1 on failure.
 	int accept_client(int listen_fd);
 
-	// Client: resolve `host` and connect to it. Returns the connected fd, or -1 on failure.
-	int connect_to(const char *host, uint16_t port);
+	// Client: resolve `host` and connect to it. Returns the connected (blocking) fd, or -1 on
+	// failure. Each address `host` resolves to gets up to `timeout`; requesting `stop` gives up
+	// within ~100 ms. (Name resolution itself can't be cancelled.)
+	int connect_to(const char *host, uint16_t port,
+	               std::chrono::milliseconds timeout = std::chrono::seconds(5), std::stop_token stop = {});
 
 	// Write one framed message: [u16 payload_len][u8 type][payload]. False if the connection failed.
 	bool send_message(int fd, const Message &message);
