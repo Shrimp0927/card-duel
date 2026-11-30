@@ -95,11 +95,18 @@ sim::CardTable LoadCards(const std::string &path)
 	return cards;
 }
 
-SimLoop::SimLoop(const std::string &cards_path) : state(LoadCards(cards_path)) {}
+SimLoop::SimLoop(const std::string &cards_path) : card_table(LoadCards(cards_path)), state(card_table)
+{
+	this->publish_views();
+}
 
 void SimLoop::start()
 {
 	if (this->thread.joinable()) return;
+	// The sim thread isn't running, so this thread may touch the state and drain the queue.
+	this->state = sim::SimState(this->card_table);
+	this->commands.drain([](const sim::Command &) {});
+	this->publish_views();
 	this->thread = std::jthread([this](std::stop_token stop_token) { this->run(stop_token); });
 }
 
@@ -132,7 +139,45 @@ void SimLoop::run(std::stop_token stop_token)
 	}
 }
 
+bool SimLoop::submit(const sim::Command &command)
+{
+	return this->commands.submit_command(command);
+}
+
+sim::PlayerView SimLoop::view(uint8_t player) const
+{
+	std::lock_guard<std::mutex> lock(this->view_mutex);
+	return this->views[player];
+}
+
+const sim::CardTable &SimLoop::cards() const
+{
+	return this->card_table;
+}
+
 void SimLoop::step()
 {
+	this->commands.drain([this](const sim::Command &command) { this->state.apply(command); });
 	this->state.update();
+	this->publish_views();
+}
+
+void SimLoop::publish_views()
+{
+	Views next;
+	for (uint8_t player = 0; player < sim::MAX_PLAYERS; ++player) next[player] = this->state.get_view(player);
+
+	{
+		std::lock_guard<std::mutex> lock(this->view_mutex);
+		this->views = next;
+		++this->published_step;
+	}
+	this->view_published.notify_all();
+}
+
+std::optional<SimLoop::Published> SimLoop::wait_for_step(uint64_t after, std::chrono::milliseconds timeout) const
+{
+	std::unique_lock<std::mutex> lock(this->view_mutex);
+	if (!this->view_published.wait_for(lock, timeout, [&] { return this->published_step > after; })) return std::nullopt;
+	return Published{this->published_step, this->views};
 }

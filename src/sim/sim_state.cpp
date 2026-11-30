@@ -197,6 +197,26 @@ bool sim::SimState::clear_selection(uint8_t player)
 	return true;
 };
 
+bool sim::SimState::apply(const Command &command)
+{
+	switch (command.type)
+	{
+	case CommandType::PickClass:
+		if (command.arg > static_cast<uint8_t>(COLOR::BLACK)) return false;
+		return this->pick_class(command.player_id, static_cast<COLOR>(command.arg));
+	case CommandType::AnnounceCard:
+		return this->announce_card(command.player_id, command.arg);
+	case CommandType::SwapCard:
+		return this->swap_card(command.player_id, command.arg);
+	case CommandType::SelectCard:
+		return this->select_card(command.player_id, command.arg);
+	case CommandType::ClearSelection:
+		return this->clear_selection(command.player_id);
+	};
+
+	return false;
+};
+
 sim::PlayerView sim::SimState::get_view(uint8_t player) const
 {
 	const Player &self = this->players[player];

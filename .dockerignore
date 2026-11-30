@@ -6,3 +6,5 @@ README.md
 .env*
 
 build
+
+.cache

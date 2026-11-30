@@ -7,3 +7,7 @@
 - Use tcp connections
 - Why?
 - Because the turn based requires reliable delivery of commands that affect game state
+- Accepting client is a blocking loop, receiving client tcp is a blocking loop
+- Game thread is responsible for calling routines to send to clients
+- Why?
+- Implemented through posix sockets, so current implementation keeps it simple NO TCP Delay and blocking until receive full message (since TCP is a byte stream)

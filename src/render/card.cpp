@@ -6,9 +6,10 @@ namespace raylib
 #include "rlgl.h"
 }
 
-void Render::Card::set_face(uint8_t value, raylib::Color accent)
+void Render::Card::set_face(const std::string &corner_label, const std::string &center_label, raylib::Color accent)
 {
-	this->value = value;
+	this->corner_label = corner_label;
+	this->center_label = center_label;
 	this->accent = accent;
 };
 
@@ -24,6 +25,8 @@ void Render::Card::place(raylib::Vector2 position, float rotation, bool face_up)
 	this->flip_delay = 0.0f;
 	this->lift = 0.0f;
 	this->target_lift = 0.0f;
+	this->dim = 0.0f;
+	this->target_dim = 0.0f;
 };
 
 void Render::Card::move_to(raylib::Vector2 position, float rotation, float delay)
@@ -44,6 +47,11 @@ void Render::Card::lift_to(bool lifted)
 	this->target_lift = lifted ? 1.0f : 0.0f;
 };
 
+void Render::Card::dim_to(bool dimmed)
+{
+	this->target_dim = dimmed ? 1.0f : 0.0f;
+};
+
 bool Render::Card::contains(raylib::Vector2 point) const
 {
 	const raylib::Rectangle bounds = {
@@ -54,6 +62,11 @@ bool Render::Card::contains(raylib::Vector2 point) const
 	};
 
 	return raylib::CheckCollisionPointRec(point, bounds);
+};
+
+raylib::Vector2 Render::Card::get_position() const
+{
+	return this->position;
 };
 
 void Render::Card::update(float delta_time)
@@ -82,6 +95,9 @@ void Render::Card::update(float delta_time)
 
 	const float lift_blend = 1.0f - std::exp(-lift_speed * delta_time);
 	this->lift += (this->target_lift - this->lift) * lift_blend;
+
+	const float dim_blend = 1.0f - std::exp(-dim_speed * delta_time);
+	this->dim += (this->target_dim - this->dim) * dim_blend;
 };
 
 void Render::Card::draw_shadow() const
@@ -117,21 +133,20 @@ void Render::Card::draw_face() const
 	const raylib::Color border_color = {60, 60, 70, 255};
 	const raylib::Rectangle body = {-width / 2.0f, -height / 2.0f, width, height};
 
-	const char *label = raylib::TextFormat("%d", this->value);
 	const int corner_font_size = 10;
 	const int center_font_size = 30;
-	const int center_label_width = raylib::MeasureText(label, center_font_size);
+	const int center_label_width = raylib::MeasureText(this->center_label.c_str(), center_font_size);
 
 	raylib::DrawRectangleRounded(body, roundness, segments, face_color);
 	raylib::DrawRectangleRoundedLinesEx(body, roundness, segments, 1.5f, border_color);
 	raylib::DrawText(
-		label,
+		this->corner_label.c_str(),
 		static_cast<int>(body.x + 6.0f),
 		static_cast<int>(body.y + 6.0f),
 		corner_font_size,
 		this->accent);
 	raylib::DrawText(
-		label,
+		this->center_label.c_str(),
 		static_cast<int>(-center_label_width / 2.0f),
 		static_cast<int>(-center_font_size / 2.0f),
 		center_font_size,
@@ -163,6 +178,12 @@ void Render::Card::draw() const
 	else
 	{
 		this->draw_back();
+	};
+	if (this->dim > 0.01f)
+	{
+		const raylib::Rectangle body = {-width / 2.0f, -height / 2.0f, width, height};
+		const raylib::Color overlay = {0, 0, 0, static_cast<unsigned char>(dim_alpha * this->dim)};
+		raylib::DrawRectangleRounded(body, roundness, segments, overlay);
 	};
 	raylib::rlPopMatrix();
 };

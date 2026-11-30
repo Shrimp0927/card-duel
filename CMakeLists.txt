@@ -10,16 +10,25 @@ option(GENESIS_BUILD_TESTS "Build the sim tests" ON)
 file(GLOB_RECURSE SIM_SOURCES CONFIGURE_DEPENDS src/sim/*.cpp)
 add_library(genesis_sim ${SIM_SOURCES})
 
+# POSIX TCP framing and sockets, no raylib: shared by the server and the client.
+file(GLOB_RECURSE NET_SOURCES CONFIGURE_DEPENDS src/net/*.cpp)
+add_library(genesis_net ${NET_SOURCES})
+
+find_package(Threads REQUIRED)
+
 add_executable(genesis_server src/server_main.cpp)
-target_link_libraries(genesis_server PRIVATE genesis_sim)
+target_include_directories(genesis_server PRIVATE src)
+target_link_libraries(genesis_server PRIVATE genesis_sim genesis_net Threads::Threads)
 
 if(GENESIS_BUILD_CLIENT)
 	find_package(raylib REQUIRED)
 
 	file(GLOB_RECURSE PAGES_SOURCES CONFIGURE_DEPENDS src/pages/*.cpp)
 	file(GLOB_RECURSE RENDER_SOURCES CONFIGURE_DEPENDS src/render/*.cpp)
-	add_executable(genesis src/main.cpp src/flow.cpp ${PAGES_SOURCES} ${RENDER_SOURCES})
-	target_link_libraries(genesis PRIVATE raylib genesis_sim)
+	add_executable(genesis src/main.cpp src/flow.cpp src/server_process.cpp ${PAGES_SOURCES} ${RENDER_SOURCES})
+	target_link_libraries(genesis PRIVATE raylib genesis_sim genesis_net)
+	# "Host Server" runs genesis_server from the client's directory, so always build it too.
+	add_dependencies(genesis genesis_server)
 endif()
 
 if(GENESIS_BUILD_TESTS)
@@ -29,7 +38,7 @@ if(GENESIS_BUILD_TESTS)
 	add_executable(genesis_tests ${TEST_SOURCES})
 	target_include_directories(genesis_tests PRIVATE src)
 	target_compile_definitions(genesis_tests PRIVATE GENESIS_DATA_DIR="${CMAKE_SOURCE_DIR}/data")
-	target_link_libraries(genesis_tests PRIVATE genesis_sim Catch2::Catch2WithMain)
+	target_link_libraries(genesis_tests PRIVATE genesis_sim genesis_net Catch2::Catch2WithMain)
 
 	enable_testing()
 	add_test(NAME genesis_tests COMMAND genesis_tests)

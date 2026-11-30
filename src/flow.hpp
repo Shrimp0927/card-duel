@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include "server_process.hpp"
 #include "sim/core.hpp"
 #include "pages/menu.hpp"
 #include "pages/singleplayer.hpp"
@@ -37,8 +38,14 @@ private:
 	SimLoop sim;
 	Pages::GameComponents game_components;
 
+	// The server this client hosts from the multiplayer page. It keeps running when you leave
+	// that page, until you press Stop Server or quit the game.
+	static constexpr uint16_t host_port = 7777;
+	ServerProcess hosted_server;
+
 	void enter_state(ClientState next);
 	void draw_frame();
+	void on_resize();
 
 public:
 	Flow();

@@ -2,6 +2,7 @@
 #include <array>
 #include <cstdint>
 #include <random>
+#include "command.hpp"
 #include "rules.hpp"
 
 namespace sim
@@ -78,6 +79,8 @@ namespace sim
 		bool swap_card(uint8_t player, uint8_t hand_index);
 		bool select_card(uint8_t player, uint8_t hand_index);
 		bool clear_selection(uint8_t player);
+		// Dispatch a queued command to the matching action. False if it was rejected.
+		bool apply(const Command &command);
 		PlayerView get_view(uint8_t player) const;
 		const Player &get_player(uint8_t player) const;
 		void update();
