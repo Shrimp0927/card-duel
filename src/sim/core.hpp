@@ -2,8 +2,11 @@
 #include <chrono>
 #include <cstdint>
 #include <stop_token>
+#include <string>
 #include <thread>
 #include "sim_state.hpp"
+
+sim::CardTable LoadCards(const std::string &path);
 
 class SimLoop
 {
@@ -15,7 +18,7 @@ private:
 	static constexpr Clock::duration time_step =
 		std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(1.0 / ticks_per_second));
 
-	sim::SimState state = sim::SimState();
+	sim::SimState state;
 
 	std::jthread thread;
 
@@ -23,7 +26,7 @@ private:
 	void step();
 
 public:
-	SimLoop() {};
+	explicit SimLoop(const std::string &cards_path = "data/cards.json");
 	void start();
 	void stop();
 };

@@ -1,49 +1,85 @@
 #pragma once
 #include <array>
 #include <cstdint>
-#include <string>
+#include <random>
+#include "rules.hpp"
 
 namespace sim
 {
-	enum class TYPE : uint8_t
+	enum class PHASE : uint8_t
 	{
-		PURE = 0,
-		PHYSICAL = 1,
-		SPELL = 2,
+		CLASS = 0,
+		ROUND = 1,
+		OVER = 2,
 	};
-	
-	struct Card
-	{
-		TYPE type;
-		uint8_t value;
-	};
-	
+
 	struct Player
 	{
-		TYPE type;
-		uint8_t id;
-		uint8_t hp;
+		std::array<uint8_t, MAX_CARDS> cards = {};
+		COLOR color = COLOR::RED;
+		int8_t hp = MAX_HP;
+		uint8_t selected = 0;
+		uint8_t drawn = 0;
+		uint8_t announced = NO_CARD;
+		bool swapped = false;
+		bool has_class = false;
 	};
-	
-	
+
+	struct PlayerView
+	{
+		PHASE phase;
+		uint16_t round;
+		uint8_t steps_left;
+		uint8_t winner;
+		std::array<uint8_t, HAND_SIZE> hand;
+		uint8_t selected;
+		uint8_t drawn;
+		uint8_t announced;
+		bool swapped;
+		bool has_class;
+		COLOR color;
+		int8_t hp;
+		bool opponent_has_class;
+		COLOR opponent_color;
+		int8_t opponent_hp;
+		uint8_t opponent_announced;
+		RoundResult last_result;
+	};
+
 	class SimState
 	{
 	private:
+		CardTable card_table;
+		std::mt19937 rng;
+		std::array<Player, MAX_PLAYERS> players;
+		RoundResult last_result;
+		PHASE phase = PHASE::CLASS;
 		uint16_t round = 1;
 		uint8_t step = 0;
-		uint8_t steps_per_round = 180; // 6 seconds
-		static constexpr uint8_t MAX_CARDS = 52;
-		static constexpr uint8_t MAX_PLAYERS = 2;
-		std::array<Card, MAX_CARDS> cards;
-		std::array<std::string, MAX_CARDS> card_descriptions;
-		std::array<Player, MAX_PLAYERS> players;
-		void tick(); // increments step. ~30 = 1s in real time.
-	
+		uint8_t winner = NO_PLAYER;
+
+		uint8_t random_index(uint8_t low, uint8_t high);
+		bool can_move(uint8_t player) const;
+		void tick();
+		void deal();
+		void fill_announce(Player &player);
+		void fill_moves(Player &player);
+		void resolve();
+		void check();
+		void refill(Player &player);
+		void end_round();
+
 	public:
-		SimState();
-		~SimState();
-		std::pair<uint8_t, uint8_t> get_player_cards(uint8_t player);
-		std::pair<uint8_t, uint8_t> play_cards(uint8_t player);
+		explicit SimState(const CardTable &card_table);
+		SimState(const CardTable &card_table, uint32_t seed);
+		~SimState() = default;
+		bool pick_class(uint8_t player, COLOR color);
+		bool announce_card(uint8_t player, uint8_t hand_index);
+		bool swap_card(uint8_t player, uint8_t hand_index);
+		bool select_card(uint8_t player, uint8_t hand_index);
+		bool clear_selection(uint8_t player);
+		PlayerView get_view(uint8_t player) const;
+		const Player &get_player(uint8_t player) const;
 		void update();
 	};
 };

@@ -2,47 +2,53 @@
 
 Pages::MenuResult Pages::DrawMenuScreen()
 {
-	const raylib::Color bg_top = {24, 28, 48, 255};
-	const raylib::Color bg_bottom = {58, 36, 82, 255};
-	const raylib::Color button_idle = {70, 90, 160, 255};
-	const raylib::Color button_hover = {100, 125, 210, 255};
-	const raylib::Color button_border = {220, 225, 245, 255};
-	const raylib::Color text_color = {245, 245, 245, 255};
-
 	const int screen_width = raylib::GetScreenWidth();
 	const int screen_height = raylib::GetScreenHeight();
 
-	const float button_width = 200.0f;
+	const int button_count = 3;
+	const float button_width = 280.0f;
 	const float button_height = 60.0f;
-	const raylib::Rectangle play_button = {
-		(screen_width - button_width) / 2.0f,
-		(screen_height - button_height) / 2.0f,
+	const float button_gap = 20.0f;
+	const float button_x = (screen_width - button_width) / 2.0f;
+	const float button_y = (screen_height - (button_count * button_height + (button_count - 1) * button_gap)) / 2.0f;
+
+	const raylib::Rectangle singleplayer_button = {
+		button_x,
+		button_y,
 		button_width,
 		button_height,
 	};
-	const bool hovered_play_button = raylib::CheckCollisionPointRec(raylib::GetMousePosition(), play_button);
-	const bool pressed_play_button = hovered_play_button && raylib::IsMouseButtonPressed(raylib::MOUSE_BUTTON_LEFT);
+	const raylib::Rectangle multiplayer_button = {
+		button_x,
+		button_y + (button_height + button_gap),
+		button_width,
+		button_height,
+	};
+	const raylib::Rectangle quit_button = {
+		button_x,
+		button_y + 2.0f * (button_height + button_gap),
+		button_width,
+		button_height,
+	};
 
-	const char *label = "Play";
-	const int font_size = 30;
-	const int label_width = raylib::MeasureText(label, font_size);
+	Pages::DrawBackground();
+	const bool pressed_singleplayer_button = Pages::DrawButton("SinglePlayer", singleplayer_button);
+	const bool pressed_multiplayer_button = Pages::DrawButton("MultiPlayer", multiplayer_button);
+	const bool pressed_quit_button = Pages::DrawButton("Quit Game", quit_button);
 
-	// Background
-	raylib::DrawRectangleGradientV(0, 0, screen_width, screen_height, bg_top, bg_bottom);
-
-	// Play button
-	raylib::DrawRectangleRec(play_button, hovered_play_button ? button_hover : button_idle);
-	raylib::DrawRectangleLinesEx(play_button, 2.0f, button_border);
-	raylib::DrawText(
-		label,
-		static_cast<int>(play_button.x + (play_button.width - label_width) / 2.0f),
-		static_cast<int>(play_button.y + (play_button.height - font_size) / 2.0f),
-		font_size,
-		text_color);
-
-	if (pressed_play_button)
+	if (pressed_singleplayer_button)
 	{
-		return MenuResult::PLAY;
+		return MenuResult::SINGLEPLAYER;
+	};
+
+	if (pressed_multiplayer_button)
+	{
+		return MenuResult::MULTIPLAYER;
+	};
+
+	if (pressed_quit_button)
+	{
+		return MenuResult::QUIT;
 	};
 
 	return MenuResult::NONE;

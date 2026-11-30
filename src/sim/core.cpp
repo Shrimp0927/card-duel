@@ -1,4 +1,101 @@
 #include "core.hpp"
+#include <charconv>
+#include <fstream>
+#include <iterator>
+#include <stdexcept>
+
+namespace
+{
+	std::string ReadField(const std::string &object, const std::string &key)
+	{
+		const size_t key_start = object.find('"' + key + '"');
+		if (key_start == std::string::npos) throw std::runtime_error("cards: missing field " + key);
+
+		const size_t colon = object.find(':', key_start);
+		const size_t value_start = object.find_first_not_of(" \t\r\n", colon + 1);
+		if (colon == std::string::npos || value_start == std::string::npos) throw std::runtime_error("cards: missing value for " + key);
+
+		if (object[value_start] == '"')
+		{
+			const size_t value_end = object.find('"', value_start + 1);
+			if (value_end == std::string::npos) throw std::runtime_error("cards: unterminated value for " + key);
+			return object.substr(value_start + 1, value_end - value_start - 1);
+		};
+
+		const size_t value_end = object.find_first_of(", \t\r\n", value_start);
+		return object.substr(value_start, value_end - value_start);
+	};
+
+	uint8_t ReadNumber(const std::string &object, const std::string &key)
+	{
+		const std::string field = ReadField(object, key);
+		uint8_t number = 0;
+		const std::from_chars_result result = std::from_chars(field.data(), field.data() + field.size(), number);
+
+		if (result.ec != std::errc() || result.ptr != field.data() + field.size())
+		{
+			throw std::runtime_error("cards: bad number for " + key + ": " + field);
+		};
+
+		return number;
+	};
+
+	sim::COLOR ReadColor(const std::string &object)
+	{
+		const std::string field = ReadField(object, "color");
+
+		if (field == "red") return sim::COLOR::RED;
+		if (field == "black") return sim::COLOR::BLACK;
+
+		throw std::runtime_error("cards: unknown color " + field);
+	};
+
+	sim::EFFECT ReadEffect(const std::string &object)
+	{
+		const std::string field = ReadField(object, "effect");
+
+		if (field == "attack") return sim::EFFECT::ATTACK;
+		if (field == "pure_attack") return sim::EFFECT::PURE_ATTACK;
+		if (field == "defend") return sim::EFFECT::DEFEND;
+		if (field == "disable") return sim::EFFECT::DISABLE;
+		if (field == "heal") return sim::EFFECT::HEAL;
+
+		throw std::runtime_error("cards: unknown effect " + field);
+	};
+};
+
+sim::CardTable LoadCards(const std::string &path)
+{
+	std::ifstream file(path);
+	if (!file) throw std::runtime_error("cards: cannot open " + path);
+
+	const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+	sim::CardTable cards = {};
+	size_t count = 0;
+	size_t cursor = text.find('[');
+
+	if (cursor == std::string::npos) throw std::runtime_error("cards: no card list in " + path);
+
+	while ((cursor = text.find('{', cursor)) != std::string::npos)
+	{
+		const size_t end = text.find('}', cursor);
+		if (end == std::string::npos) throw std::runtime_error("cards: unterminated card in " + path);
+		if (count >= sim::MAX_CARDS) throw std::runtime_error("cards: more than 52 cards in " + path);
+
+		const std::string object = text.substr(cursor, end - cursor);
+		if (ReadNumber(object, "id") != count) throw std::runtime_error("cards: card ids must run from 0 in order in " + path);
+
+		cards[count] = {ReadColor(object), ReadEffect(object), ReadNumber(object, "value")};
+		++count;
+		cursor = end;
+	}
+
+	if (count != sim::MAX_CARDS) throw std::runtime_error("cards: expected 52 cards in " + path);
+
+	return cards;
+}
+
+SimLoop::SimLoop(const std::string &cards_path) : state(LoadCards(cards_path)) {}
 
 void SimLoop::start()
 {

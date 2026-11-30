@@ -1,18 +1,16 @@
 #pragma once
 #include <cstdint>
-namespace raylib
-{
-#include "raylib.h"
-}
+#include "common.hpp"
 
 namespace Pages
 {
 	enum class MenuResult : uint8_t
 	{
 		NONE,
-		PLAY,
+		SINGLEPLAYER,
+		MULTIPLAYER,
+		QUIT,
 	};
-
 
 	MenuResult DrawMenuScreen();
 };

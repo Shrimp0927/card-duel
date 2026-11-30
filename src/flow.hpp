@@ -1,8 +1,10 @@
 #pragma once
 #include <cstdint>
 #include "sim/core.hpp"
-#include "render.hpp"
 #include "pages/menu.hpp"
+#include "pages/singleplayer.hpp"
+#include "pages/multiplayer.hpp"
+#include "pages/game.hpp"
 namespace raylib
 {
 #include "raylib.h"
@@ -15,16 +17,25 @@ enum class ClientState : uint8_t
 	INGAME,
 };
 
+enum class MenuPage : uint8_t
+{
+	MAIN,
+	SINGLEPLAYER,
+	MULTIPLAYER,
+};
+
 class Flow
 {
 private:
 	ClientState client_state = ClientState::LOADING;
+	MenuPage menu_page = MenuPage::MAIN;
+	bool should_quit = false;
 	const uint16_t window_height = 400;
 	const uint16_t window_width = 650;
 	const int target_fps = 144;
 
 	SimLoop sim;
-	Renderer renderer;
+	Pages::GameComponents game_components;
 
 	void enter_state(ClientState next);
 	void draw_frame();
