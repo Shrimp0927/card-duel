@@ -1,11 +1,10 @@
 #include "common.hpp"
 
+#include "../render/menu_scene.hpp"
+
 void Pages::DrawBackground()
 {
-	const raylib::Color bg_top = {24, 28, 48, 255};
-	const raylib::Color bg_bottom = {58, 36, 82, 255};
-
-	raylib::DrawRectangleGradientV(0, 0, raylib::GetScreenWidth(), raylib::GetScreenHeight(), bg_top, bg_bottom);
+	Render::DrawCasinoScene(static_cast<float>(raylib::GetTime()));
 };
 
 bool Pages::DrawButton(const char *label, raylib::Rectangle bounds)
