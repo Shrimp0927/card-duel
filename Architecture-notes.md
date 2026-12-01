@@ -1,0 +1,13 @@
+# Card Game
+- The architecture is: server-authoritative client-server architecture.
+- Why?
+- Consistency of game state is a hard requirement. Security is important, inputs are processed server side. Tradeoffs: latency.
+- How to deal with latency?
+- Optimistic UI on the client side.
+- Use tcp connections
+- Why?
+- Because the turn based requires reliable delivery of commands that affect game state
+- Accepting client is a blocking loop, receiving client tcp is a blocking loop
+- Game thread is responsible for calling routines to send to clients
+- Why?
+- Implemented through posix sockets, so current implementation keeps it simple NO TCP Delay and blocking until receive full message (since TCP is a byte stream)
